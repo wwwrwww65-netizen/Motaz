@@ -591,6 +591,34 @@ export interface AuditLogRecord {
   createdAt?: Timestamp | string;
 }
 
+export interface PrintableReportKpi {
+  labelAr: string;
+  labelEn: string;
+  value: string;
+  subAr?: string;
+  subEn?: string;
+  tone?: 'navy' | 'blue' | 'teal' | 'amber' | 'rose';
+}
+
+export interface PrintableReportColumn {
+  key: string;
+  labelAr: string;
+  labelEn: string;
+  align?: 'start' | 'end' | 'center';
+  mono?: boolean;
+}
+
+export interface PrintableReportSection {
+  titleAr: string;
+  titleEn: string;
+  descriptionAr?: string;
+  descriptionEn?: string;
+  columns: PrintableReportColumn[];
+  rows: Record<string, string | number>[];
+  footerSummaryAr?: string;
+  footerSummaryEn?: string;
+}
+
 export interface PrintableDocumentPayload {
   docType:
     | 'purchase_requisition'
@@ -600,15 +628,32 @@ export interface PrintableDocumentPayload {
     | 'shipment_report'
     | 'customs_report'
     | 'grn'
-    | 'landed_cost';
+    | 'landed_cost'
+    | 'executive_report'
+    | 'catalog_report'
+    | 'suppliers_report'
+    | 'procurement_report'
+    | 'rfqs_report'
+    | 'finance_report'
+    | 'warehouses_report'
+    | 'tasks_report'
+    | 'approvals_report'
+    | 'documents_report';
   titleAr: string;
   titleEn: string;
+  subtitleAr?: string;
+  subtitleEn?: string;
+  departmentAr?: string;
+  departmentEn?: string;
   referenceNumber: string;
   issueDate: string;
   partyName?: string;
   partyMeta?: string;
   currency: string;
+  kpis?: PrintableReportKpi[];
   items?: LineItem[];
+  sections?: PrintableReportSection[];
   summaryRows: { labelAr: string; labelEn: string; value: string }[];
+  signatures?: { roleAr: string; roleEn: string; name?: string }[];
   notes?: string;
 }

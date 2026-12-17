@@ -25,6 +25,8 @@ import {
   formatMoney,
   makeId,
 } from '../../services/erpService';
+import { buildShipmentsReport } from '../../services/pdfReportsService';
+import { ExportPdfButton } from '../../components/printing/ExportPdfButton';
 import type {
   ShipmentRecord,
   ContainerItem,
@@ -530,6 +532,11 @@ export const ShipmentsPage: React.FC = () => {
             <Button variant="outline" size="sm" icon={<Download className="w-4 h-4" />} onClick={handleExportCsv}>
               {t('common.exportCsv')}
             </Button>
+            <ExportPdfButton
+              buildReport={() =>
+                buildShipmentsReport({ factory: activeFactory, data, isAr })
+              }
+            />
             <Button size="sm" icon={<Plus className="w-4 h-4" />} onClick={openCreateModal}>
               {isAr ? 'شحنة دولية جديدة' : 'New Shipment'}
             </Button>
@@ -1006,7 +1013,7 @@ export const ShipmentsPage: React.FC = () => {
                 onChange={(e) => setForm({ ...form, currency: e.target.value })}
                 className={inputClass}
               >
-                {['USD', 'SAR', 'EUR', 'AED', 'CNY', 'GBP'].map((c) => (
+                {['YER', 'USD', 'SAR', 'EUR', 'AED', 'CNY', 'GBP'].map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>

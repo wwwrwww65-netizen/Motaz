@@ -20,6 +20,8 @@ import {
   formatMoney,
   makeId,
 } from '../../services/erpService';
+import { buildApprovalsReport } from '../../services/pdfReportsService';
+import { ExportPdfButton } from '../../components/printing/ExportPdfButton';
 import type { ApprovalRecord, StaffRole } from '../../types/erp';
 import {
   PageHeader,
@@ -206,6 +208,11 @@ export const AdminPage: React.FC = () => {
         }
         actions={
           <>
+            <ExportPdfButton
+              buildReport={() =>
+                buildApprovalsReport({ factory: activeFactory, data, isAr })
+              }
+            />
             {tab === 'staff' && (
               <Button size="sm" icon={<Plus className="w-4 h-4" />} onClick={() => setStaffOpen(true)}>
                 {isAr ? 'إضافة موظف' : 'Add Member'}

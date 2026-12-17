@@ -118,6 +118,19 @@ body {
   animation: sheetUp 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes routeFlow {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-route-flow {
+  animation: routeFlow 2.6s linear infinite;
+}
+
 /* Reduce Motion Support */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -131,12 +144,35 @@ body {
 /* Professional A4 Print / PDF Document Template Styling */
 @media print {
   @page {
-    size: A4;
-    margin: 14mm;
+    size: A4 portrait;
+    margin: 10mm 11mm;
   }
+  html,
   body {
     background: #FFFFFF !important;
     color: #0F172A !important;
+    height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  body.printing-active * {
+    visibility: hidden !important;
+  }
+  body.printing-active .print-sheet-root,
+  body.printing-active .print-sheet-root * {
+    visibility: visible !important;
+  }
+  body.printing-active .print-sheet-root {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #FFFFFF !important;
+    overflow: visible !important;
+    display: block !important;
   }
   .no-print {
     display: none !important;
@@ -147,11 +183,27 @@ body {
   .print-document {
     box-shadow: none !important;
     border: none !important;
+    border-radius: 0 !important;
     padding: 0 !important;
     margin: 0 !important;
     width: 100% !important;
     max-width: 100% !important;
     background: #FFFFFF !important;
     color: #0F172A !important;
+  }
+  .print-avoid-break {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  .print-document table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+  .print-document thead {
+    display: table-header-group !important;
+  }
+  .print-document tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 }

@@ -21,6 +21,8 @@ import {
   formatMoney,
   makeId,
 } from '../../services/erpService';
+import { buildCustomsReport } from '../../services/pdfReportsService';
+import { ExportPdfButton } from '../../components/printing/ExportPdfButton';
 import type { CustomsRecord, CustomsDocCheck } from '../../types/erp';
 import {
   PageHeader,
@@ -302,6 +304,11 @@ export const CustomsPage: React.FC = () => {
             >
               {t('common.exportCsv')}
             </Button>
+            <ExportPdfButton
+              buildReport={() =>
+                buildCustomsReport({ factory: activeFactory, data, isAr })
+              }
+            />
             <Button size="sm" icon={<Plus className="w-4 h-4" />} onClick={() => setCreateOpen(true)}>
               {isAr ? 'ملف تخليص جديد' : 'New Clearance'}
             </Button>

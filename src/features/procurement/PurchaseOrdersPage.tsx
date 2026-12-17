@@ -5,6 +5,8 @@ import { Plus, Printer, Ship, Download, Trash2, PackageCheck } from 'lucide-reac
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useAppStore } from '../../store/useAppStore';
 import { createFactoryDoc, exportToCsv, formatMoney, updateFactoryDoc } from '../../services/erpService';
+import { buildPurchaseOrdersReport } from '../../services/pdfReportsService';
+import { ExportPdfButton } from '../../components/printing/ExportPdfButton';
 import type { LineItem, ProcurementScope, PurchaseOrder, PurchaseOrderStatus } from '../../types/erp';
 import {
   Button,
@@ -246,6 +248,11 @@ export const PurchaseOrdersPage: React.FC = () => {
             >
               {t('common.exportCsv')}
             </Button>
+            <ExportPdfButton
+              buildReport={() =>
+                buildPurchaseOrdersReport({ factory: activeFactory, data, isAr: isRtl })
+              }
+            />
             <Button size="sm" onClick={() => setCreateOpen(true)} icon={<Plus className="w-4 h-4" />}>
               {isRtl ? 'أمر شراء جديد' : 'New Purchase Order'}
             </Button>
@@ -504,6 +511,7 @@ export const PurchaseOrdersPage: React.FC = () => {
             </Field>
             <Field label={t('common.currency')}>
               <select className={inputClass} value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })}>
+                <option value="YER">YER — ر.ي</option>
                 <option value="SAR">SAR</option>
                 <option value="USD">USD</option>
                 <option value="AED">AED</option>

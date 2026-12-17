@@ -5,6 +5,8 @@ import { Plus, Printer, CheckCircle2, XCircle, ArrowRightLeft, Trash2, ShoppingC
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useAppStore } from '../../store/useAppStore';
 import { createFactoryDoc, formatMoney, updateFactoryDoc } from '../../services/erpService';
+import { buildRequisitionsReport } from '../../services/pdfReportsService';
+import { ExportPdfButton } from '../../components/printing/ExportPdfButton';
 import type { LineItem, ProcurementScope, PurchaseRequisition } from '../../types/erp';
 import {
   Button,
@@ -256,9 +258,16 @@ export const RequisitionsPage: React.FC = () => {
             : 'Factory demand intake: multi-item requisitions, approval workflow, and one-click conversion to RFQs.'
         }
         actions={
-          <Button size="sm" onClick={() => setCreateOpen(true)} icon={<Plus className="w-4 h-4" />}>
-            {isRtl ? 'طلب شراء جديد' : 'New Requisition'}
-          </Button>
+          <>
+            <ExportPdfButton
+              buildReport={() =>
+                buildRequisitionsReport({ factory: activeFactory, data, isAr: isRtl })
+              }
+            />
+            <Button size="sm" onClick={() => setCreateOpen(true)} icon={<Plus className="w-4 h-4" />}>
+              {isRtl ? 'طلب شراء جديد' : 'New Requisition'}
+            </Button>
+          </>
         }
       />
 

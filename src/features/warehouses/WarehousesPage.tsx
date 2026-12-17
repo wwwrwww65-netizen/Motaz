@@ -15,6 +15,8 @@ import {
   createFactoryDoc,
   updateFactoryDoc,
 } from '../../services/erpService';
+import { buildWarehousesGrnReport } from '../../services/pdfReportsService';
+import { ExportPdfButton } from '../../components/printing/ExportPdfButton';
 import type { GoodsReceiptRecord, LineItem } from '../../types/erp';
 import {
   PageHeader,
@@ -272,6 +274,11 @@ export const WarehousesPage: React.FC = () => {
         }
         actions={
           <>
+            <ExportPdfButton
+              buildReport={() =>
+                buildWarehousesGrnReport({ factory: activeFactory, data, isAr })
+              }
+            />
             <Button variant="outline" size="sm" icon={<WarehouseIcon className="w-4 h-4" />} onClick={() => setWhOpen(true)}>
               {isAr ? 'إضافة مستودع' : 'New Warehouse'}
             </Button>

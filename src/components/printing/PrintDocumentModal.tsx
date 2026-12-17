@@ -1,26 +1,31 @@
-import React, { useEffect, useLayoutEffect, useRef } from 'react';
-import { Printer, X, Building2 } from 'lucide-react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Printer, X, FileDown, Loader2 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import { formatMoney } from '../../services/erpService';
+import { exportDirectPdfFile } from '../../services/pdfDownloadEngine';
 import { Button, lockBodyScroll } from '../ui/DesignSystem';
+import { ReportSheetContent } from './ReportSheetContent';
 
 export const PrintDocumentModal: React.FC = () => {
   const doc = useAppStore((s) => s.printDocument);
   const setPrintDocument = useAppStore((s) => s.setPrintDocument);
   const language = useAppStore((s) => s.language);
-  const { activeFactory } = useWorkspace();
+  const showToast = useAppStore((s) => s.showToast);
+  const { activeFactory, user } = useWorkspace();
   const overlayRef = useRef<HTMLDivElement>(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   useEffect(() => {
     if (!doc) return;
     const unlock = lockBodyScroll();
+    document.body.classList.add('printing-active');
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setPrintDocument(null);
     };
     window.addEventListener('keydown', onKey);
     return () => {
       unlock();
+      document.body.classList.remove('printing-active');
       window.removeEventListener('keydown', onKey);
     };
   }, [doc, setPrintDocument]);
@@ -38,185 +43,129 @@ export const PrintDocumentModal: React.FC = () => {
   if (!doc || !activeFactory) return null;
   const isRtl = language === 'ar';
 
+  const handleExportPdf = async () => {
+    if (exportingPdf) return;
+    setExportingPdf(true);
+    try {
+      await exportDirectPdfFile({
+        doc,
+        factory: activeFactory,
+        isRtl,
+        preparedBy: user?.displayName || undefined,
+      });
+      showToast(
+        isRtl ? 'تم تصدير وتنزيل ملف PDF بنجاح' : 'PDF file exported successfully',
+        'success',
+      );
+    } catch (err) {
+      console.error('PDF export failed:', err);
+      showToast(
+        isRtl ? 'تعذر تصدير ملف PDF، يرجى المحاولة مرة أخرى' : 'Failed to export PDF',
+        'error',
+      );
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
+  const handlePhysicalPrint = () => {
+    const prevTitle = document.title;
+    const cleanRef = (doc.referenceNumber || 'RPT').replace(/[^\w\u0600-\u06FF-]+/g, '_');
+    const cleanFactory = (isRtl ? activeFactory.nameAr : activeFactory.nameEn)
+      .slice(0, 32)
+      .replace(/\s+/g, '_');
+    document.title = `${cleanFactory}_${cleanRef}`;
+    window.print();
+    window.setTimeout(() => {
+      document.title = prevTitle;
+    }, 800);
+  };
+
   return (
     <div
       ref={overlayRef}
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-[70] bg-slate-950/75 backdrop-blur-xs overflow-y-auto overscroll-contain p-2.5 sm:p-6 lg:p-8 flex items-start justify-center animate-fade-in"
+      className="fixed inset-0 z-[70] bg-slate-950/80 backdrop-blur-xs overflow-y-auto overscroll-contain p-2.5 sm:p-6 lg:p-8 flex items-start justify-center animate-fade-in"
       onClick={() => setPrintDocument(null)}
     >
       <div
-        className="w-full max-w-4xl space-y-3 sm:space-y-4 my-0 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+        className="w-full max-w-5xl space-y-3 sm:space-y-4 my-0 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Print Action Bar (sticky on mobile, hidden during print) */}
-        <div className="no-print sticky top-0 z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-[#172B4D] text-white px-4 py-3 rounded-2xl shadow-xl">
+        {/* Sticky Action Bar: Clearly Separated Export PDF vs. Physical Print */}
+        <div className="no-print sticky top-0 z-20 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-[#172B4D] text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700/60">
           <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="text-xs sm:text-sm font-semibold truncate">
-              {isRtl ? doc.titleAr : doc.titleEn} — <span className="font-mono">{doc.referenceNumber}</span>
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-bold truncate">
+                {isRtl ? doc.titleAr : doc.titleEn}
+              </div>
+              <div className="text-[11px] text-slate-300 font-mono truncate">
+                {doc.referenceNumber} · {doc.issueDate} · A4
+              </div>
             </div>
             <button
               type="button"
               onClick={() => setPrintDocument(null)}
               className="sm:hidden w-9 h-9 rounded-xl flex items-center justify-center hover:bg-white/10 shrink-0 cursor-pointer"
-              aria-label="Close print preview"
+              aria-label="Close preview"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
-          <div className="flex items-center gap-2">
+
+          <div className="flex items-center gap-2 shrink-0">
             <Button
               size="sm"
-              onClick={() => window.print()}
-              icon={<Printer className="w-4 h-4" />}
-              className="w-full sm:w-auto"
+              variant="primary"
+              disabled={exportingPdf}
+              onClick={handleExportPdf}
+              icon={
+                exportingPdf ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <FileDown className="w-4 h-4" />
+                )
+              }
+              className="flex-1 sm:flex-initial"
             >
-              {isRtl ? 'طباعة / حفظ PDF (A4)' : 'Print / Save PDF (A4)'}
+              {exportingPdf
+                ? isRtl
+                  ? 'جاري تصدير PDF...'
+                  : 'Exporting PDF...'
+                : isRtl
+                  ? 'تصدير PDF'
+                  : 'Export PDF'}
             </Button>
+
+            <button
+              type="button"
+              onClick={handlePhysicalPrint}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Printer className="w-4 h-4" />
+              {isRtl ? 'طباعة' : 'Print'}
+            </button>
+
             <button
               type="button"
               onClick={() => setPrintDocument(null)}
-              className="hidden sm:flex w-10 h-10 rounded-xl items-center justify-center hover:bg-white/10 cursor-pointer"
-              aria-label="Close print preview"
+              className="hidden sm:flex w-9 h-9 rounded-xl items-center justify-center hover:bg-white/10 cursor-pointer"
+              aria-label="Close preview"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* Printable A4 Sheet */}
-        <div className="print-document bg-white text-slate-900 rounded-2xl shadow-2xl border border-slate-200 p-4 sm:p-8 lg:p-10 space-y-6 sm:space-y-8">
-          {/* Commercial Header with Factory Logo */}
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 sm:gap-6 pb-5 sm:pb-6 border-b-2 border-[#172B4D]">
-            <div className="flex items-start gap-3.5 sm:gap-4 min-w-0">
-              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl border border-slate-200 flex items-center justify-center overflow-hidden bg-slate-50 shrink-0">
-                {activeFactory.logoDataUrl ? (
-                  <img
-                    src={activeFactory.logoDataUrl}
-                    alt={activeFactory.nameEn}
-                    className="w-full h-full object-contain p-1"
-                  />
-                ) : (
-                  <Building2 className="w-7 h-7 sm:w-8 sm:h-8 text-[#172B4D]" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <h1 className="text-base sm:text-lg font-bold text-[#172B4D] leading-snug">{activeFactory.nameAr}</h1>
-                <div className="text-xs sm:text-sm font-semibold text-slate-700">{activeFactory.nameEn}</div>
-                <div className="text-xs text-slate-500 mt-1 break-words">
-                  {activeFactory.address || `${activeFactory.city || ''} ${activeFactory.country || ''}`}
-                  {activeFactory.phone ? ` · ${activeFactory.phone}` : ''}
-                </div>
-                {(activeFactory.commercialRegistration || activeFactory.taxNumber) && (
-                  <div className="text-[11px] font-mono text-slate-500 mt-0.5 break-all">
-                    {activeFactory.commercialRegistration ? `CR: ${activeFactory.commercialRegistration}` : ''}
-                    {activeFactory.taxNumber ? `  |  VAT: ${activeFactory.taxNumber}` : ''}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="sm:text-end shrink-0 pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-100">
-              <div className="text-lg sm:text-xl font-bold text-[#172B4D]">{doc.titleAr}</div>
-              <div className="text-xs font-semibold text-slate-500">{doc.titleEn}</div>
-              <div className="text-sm font-mono font-bold text-[#2563EB] mt-1.5 sm:mt-2">{doc.referenceNumber}</div>
-              <div className="text-xs text-slate-500 font-mono">{doc.issueDate}</div>
-            </div>
-          </div>
-
-          {/* Counterparty / Process Info */}
-          {doc.partyName && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4 bg-slate-50 rounded-xl p-3.5 sm:p-4 border border-slate-200">
-              <div>
-                <div className="text-[11px] font-semibold text-slate-500">
-                  {isRtl ? 'الطرف المرتبط / Counterparty' : 'Counterparty'}
-                </div>
-                <div className="text-sm font-bold text-slate-900 mt-0.5">{doc.partyName}</div>
-                {doc.partyMeta && <div className="text-xs text-slate-600 mt-0.5">{doc.partyMeta}</div>}
-              </div>
-              <div className="sm:text-end">
-                <div className="text-[11px] font-semibold text-slate-500">
-                  {isRtl ? 'العملة / Currency' : 'Currency'}
-                </div>
-                <div className="text-sm font-mono font-bold text-slate-900 mt-0.5">{doc.currency}</div>
-              </div>
-            </div>
-          )}
-
-          {/* Items Table */}
-          {doc.items && doc.items.length > 0 && (
-            <div className="overflow-x-auto -mx-1 px-1">
-              <table className="w-full min-w-[520px] text-xs sm:text-sm border-collapse">
-                <thead>
-                  <tr className="bg-[#172B4D] text-white text-xs">
-                    <th className="py-2.5 px-3 text-start">#</th>
-                    <th className="py-2.5 px-3 text-start">{isRtl ? 'الصنف / Item' : 'Item'}</th>
-                    <th className="py-2.5 px-3 text-end">{isRtl ? 'الكمية / Qty' : 'Qty'}</th>
-                    <th className="py-2.5 px-3 text-end">{isRtl ? 'سعر الوحدة' : 'Unit Price'}</th>
-                    <th className="py-2.5 px-3 text-end">{isRtl ? 'الإجمالي' : 'Total'}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {doc.items.map((item, idx) => (
-                    <tr key={idx}>
-                      <td className="py-2.5 px-3 font-mono text-xs text-slate-500">{idx + 1}</td>
-                      <td className="py-2.5 px-3">
-                        <div className="font-semibold text-slate-900">{item.name}</div>
-                        {item.sku && <div className="text-xs font-mono text-slate-500">{item.sku}</div>}
-                      </td>
-                      <td className="py-2.5 px-3 text-end font-mono whitespace-nowrap">
-                        {item.quantity} {item.unit}
-                      </td>
-                      <td className="py-2.5 px-3 text-end font-mono whitespace-nowrap">
-                        {formatMoney(item.unitPrice, doc.currency)}
-                      </td>
-                      <td className="py-2.5 px-3 text-end font-mono font-semibold whitespace-nowrap">
-                        {formatMoney(item.total, doc.currency)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {/* Summary Rows */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 pt-1">
-            <div className="text-xs text-slate-600 space-y-1">
-              <div className="font-bold text-slate-900">{isRtl ? 'ملاحظات وشروط:' : 'Notes & Terms:'}</div>
-              <p className="leading-relaxed">
-                {doc.notes ||
-                  (isRtl
-                    ? 'وثيقة رسمية صادرة إلكترونياً من نظام إدارة المشتريات والاستيراد.'
-                    : 'Official document generated by Factory Procurement & Supply Chain ERP.')}
-              </p>
-            </div>
-            <div className="border border-slate-200 rounded-xl divide-y divide-slate-200">
-              {doc.summaryRows.map((row, idx) => (
-                <div key={idx} className="flex items-center justify-between gap-2 px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm">
-                  <span className="text-slate-600">{isRtl ? row.labelAr : row.labelEn}</span>
-                  <span className="font-mono font-bold text-slate-900 whitespace-nowrap">{row.value}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Signature & Approval Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-6 sm:pt-10 border-t border-slate-200 text-center text-xs text-slate-500">
-            <div>
-              <div className="h-9 sm:h-10 border-b border-dashed border-slate-300 mb-2" />
-              <div className="font-semibold text-slate-700">{isRtl ? 'إعداد / Prepared By' : 'Prepared By'}</div>
-            </div>
-            <div>
-              <div className="h-9 sm:h-10 border-b border-dashed border-slate-300 mb-2" />
-              <div className="font-semibold text-slate-700">{isRtl ? 'مراجعة المالية / Finance Review' : 'Finance Review'}</div>
-            </div>
-            <div>
-              <div className="h-9 sm:h-10 border-b border-dashed border-slate-300 mb-2" />
-              <div className="font-semibold text-slate-700">{isRtl ? 'اعتماد الإدارة / Approved By' : 'Approved By'}</div>
-            </div>
-          </div>
+        {/* Printable A4 Executive Report Canvas */}
+        <div className="print-sheet-root">
+          <ReportSheetContent
+            doc={doc}
+            factory={activeFactory}
+            isRtl={isRtl}
+            preparedBy={user?.displayName || undefined}
+          />
         </div>
       </div>
     </div>

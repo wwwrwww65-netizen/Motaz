@@ -14,6 +14,8 @@ import {
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useAppStore } from '../../store/useAppStore';
 import { createFactoryDoc, updateFactoryDoc } from '../../services/erpService';
+import { buildDocumentsArchiveReport } from '../../services/pdfReportsService';
+import { ExportPdfButton } from '../../components/printing/ExportPdfButton';
 import type { DocumentRecord } from '../../types/erp';
 import {
   PageHeader,
@@ -185,9 +187,16 @@ export const DocumentsPage: React.FC = () => {
             : 'Store, preview, and categorize bills of lading, commercial invoices, certificates of origin, and expiry alerts.'
         }
         actions={
-          <Button size="sm" icon={<Upload className="w-4 h-4" />} onClick={() => setUploadOpen(true)}>
-            {isAr ? 'رفع مستند جديد' : 'Upload Document'}
-          </Button>
+          <>
+            <ExportPdfButton
+              buildReport={() =>
+                buildDocumentsArchiveReport({ factory: activeFactory, data, isAr })
+              }
+            />
+            <Button size="sm" icon={<Upload className="w-4 h-4" />} onClick={() => setUploadOpen(true)}>
+              {isAr ? 'رفع مستند جديد' : 'Upload Document'}
+            </Button>
+          </>
         }
       />
 

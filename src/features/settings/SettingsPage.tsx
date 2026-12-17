@@ -82,6 +82,7 @@ export const SettingsPage: React.FC = () => {
     shipmentPrefix: 'SHP-',
     grnPrefix: 'GRN-',
     defaultTaxRate: '15',
+    rateYER: '535',
     rateSAR: '3.75',
     rateEUR: '0.92',
     rateAED: '3.67',
@@ -113,6 +114,7 @@ export const SettingsPage: React.FC = () => {
       shipmentPrefix: s.shipmentPrefix || 'SHP-',
       grnPrefix: s.grnPrefix || 'GRN-',
       defaultTaxRate: String(s.defaultTaxRate ?? 15),
+      rateYER: String(rates.YER ?? 535),
       rateSAR: String(rates.SAR ?? 3.75),
       rateEUR: String(rates.EUR ?? 0.92),
       rateAED: String(rates.AED ?? 3.67),
@@ -162,6 +164,7 @@ export const SettingsPage: React.FC = () => {
           defaultTaxRate: Number(form.defaultTaxRate) || 0,
           exchangeRates: {
             USD: 1,
+            YER: Number(form.rateYER) || 535,
             SAR: Number(form.rateSAR) || 3.75,
             EUR: Number(form.rateEUR) || 0.92,
             AED: Number(form.rateAED) || 3.67,
@@ -291,14 +294,17 @@ export const SettingsPage: React.FC = () => {
           <h3 className="text-sm font-bold text-slate-900 dark:text-white">
             {isAr ? 'العملات وأسعار الصرف وبادئات الترقيم' : 'Currencies, FX Rates & Numbering Prefixes'}
           </h3>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
             <Field label={isAr ? 'العملة الأساسية' : 'Base Currency'}>
               <select value={form.defaultCurrency} onChange={(e) => setForm({ ...form, defaultCurrency: e.target.value })} className={inputClass}>
-                {['USD', 'SAR', 'EUR', 'AED', 'GBP', 'CNY'].map((c) => <option key={c} value={c}>{c}</option>)}
+                {['YER', 'USD', 'SAR', 'EUR', 'AED', 'GBP', 'CNY'].map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             </Field>
             <Field label={isAr ? 'الضريبة الافتراضية %' : 'Default VAT %'}>
               <input type="number" step="0.1" value={form.defaultTaxRate} onChange={(e) => setForm({ ...form, defaultTaxRate: e.target.value })} className={`${inputClass} font-mono`} />
+            </Field>
+            <Field label="1 USD → YER">
+              <input type="number" step="1" value={form.rateYER} onChange={(e) => setForm({ ...form, rateYER: e.target.value })} className={`${inputClass} font-mono`} />
             </Field>
             <Field label="1 USD → SAR">
               <input type="number" step="0.01" value={form.rateSAR} onChange={(e) => setForm({ ...form, rateSAR: e.target.value })} className={`${inputClass} font-mono`} />

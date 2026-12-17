@@ -5,6 +5,8 @@ import { Plus, Download, Search, Star, LayoutGrid, List } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useAppStore } from '../../store/useAppStore';
 import { createFactoryDoc, exportToCsv, formatMoney, updateFactoryDoc } from '../../services/erpService';
+import { buildSuppliersReport } from '../../services/pdfReportsService';
+import { ExportPdfButton } from '../../components/printing/ExportPdfButton';
 import type { ProcurementScope, Supplier, SupplierEvaluation } from '../../types/erp';
 import {
   Button,
@@ -243,6 +245,11 @@ export const SuppliersPage: React.FC = () => {
             >
               {t('common.exportCsv')}
             </Button>
+            <ExportPdfButton
+              buildReport={() =>
+                buildSuppliersReport({ factory: activeFactory, data, isAr: isRtl })
+              }
+            />
             <Button size="sm" onClick={() => setModalOpen(true)} icon={<Plus className="w-4 h-4" />}>
               {t('common.create')}
             </Button>
@@ -433,6 +440,7 @@ export const SuppliersPage: React.FC = () => {
             )}
             <Field label={t('common.currency')}>
               <select className={inputClass} value={form.defaultCurrency} onChange={(e) => setForm({ ...form, defaultCurrency: e.target.value })}>
+                <option value="YER">YER — ر.ي</option>
                 <option value="SAR">SAR</option>
                 <option value="USD">USD</option>
                 <option value="AED">AED</option>

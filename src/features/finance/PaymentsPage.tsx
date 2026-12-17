@@ -17,6 +17,8 @@ import {
   exportToCsv,
   formatMoney,
 } from '../../services/erpService';
+import { buildPaymentsFinanceReport } from '../../services/pdfReportsService';
+import { ExportPdfButton } from '../../components/printing/ExportPdfButton';
 import type { PaymentExpenseRecord } from '../../types/erp';
 import {
   PageHeader,
@@ -63,7 +65,7 @@ export const PaymentsPage: React.FC = () => {
   const setPrintDocument = useAppStore((s) => s.setPrintDocument);
 
   const defaultCurrency = activeFactory?.defaultCurrency || 'USD';
-  const rates = activeFactory?.settings?.exchangeRates || { USD: 1, SAR: 3.75, EUR: 0.92, AED: 3.67, CNY: 7.24 };
+  const rates = activeFactory?.settings?.exchangeRates || { USD: 1, YER: 535, SAR: 3.75, EUR: 0.92, AED: 3.67, CNY: 7.24 };
 
   const [tab, setTab] = useState<'all' | 'payment' | 'expense'>('all');
   const [search, setSearch] = useState('');
@@ -299,6 +301,11 @@ export const PaymentsPage: React.FC = () => {
             >
               {t('common.exportCsv')}
             </Button>
+            <ExportPdfButton
+              buildReport={() =>
+                buildPaymentsFinanceReport({ factory: activeFactory, data, isAr })
+              }
+            />
             <Button variant="secondary" size="sm" icon={<Plus className="w-4 h-4" />} onClick={() => openModal('expense')}>
               {isAr ? 'مصروف استيراد' : 'Add Expense'}
             </Button>
@@ -641,7 +648,7 @@ export const PaymentsPage: React.FC = () => {
             </Field>
             <Field label={isAr ? 'العملة' : 'Currency'}>
               <select value={form.currency} onChange={(e) => handleCurrencyChange(e.target.value)} className={inputClass}>
-                {['USD', 'SAR', 'EUR', 'AED', 'CNY', 'GBP'].map((c) => (
+                {['YER', 'USD', 'SAR', 'EUR', 'AED', 'CNY', 'GBP'].map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>

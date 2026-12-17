@@ -5,6 +5,8 @@ import { Plus, Download, Search, AlertTriangle } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useAppStore } from '../../store/useAppStore';
 import { createFactoryDoc, exportToCsv, formatMoney, updateFactoryDoc } from '../../services/erpService';
+import { buildCatalogInventoryReport } from '../../services/pdfReportsService';
+import { ExportPdfButton } from '../../components/printing/ExportPdfButton';
 import type { CatalogItem } from '../../types/erp';
 import {
   Button,
@@ -206,6 +208,11 @@ export const ItemsPage: React.FC = () => {
             >
               {t('common.exportCsv')}
             </Button>
+            <ExportPdfButton
+              buildReport={() =>
+                buildCatalogInventoryReport({ factory: activeFactory, data, isAr: isRtl })
+              }
+            />
             <Button size="sm" onClick={openCreate} icon={<Plus className="w-4 h-4" />}>
               {t('common.create')}
             </Button>

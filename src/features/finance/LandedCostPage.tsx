@@ -21,6 +21,8 @@ import {
   EmptyState,
   inputClass,
 } from '../../components/ui/DesignSystem';
+import { ExportPdfButton } from '../../components/printing/ExportPdfButton';
+import type { PrintableDocumentPayload } from '../../types/erp';
 
 type AllocationMethod = 'value' | 'quantity' | 'weight' | 'equal';
 
@@ -157,33 +159,41 @@ export const LandedCostPage: React.FC = () => {
     };
   }, [activeShipment, data.purchaseOrders, data.customs, data.payments, data.items, allocationMethod, extraEstimatedCost, isAr]);
 
+  const buildLandedCostReport = (): PrintableDocumentPayload => ({
+    docType: 'landed_cost',
+    titleAr: 'تقرير التكلفة النهائية الواصلة للمستودع (Landed Cost)',
+    titleEn: 'Final Landed Cost Breakdown Report',
+    departmentAr: 'المالية وتكاليف الاستيراد',
+    departmentEn: 'Finance & Import Costing',
+    referenceNumber: activeShipment?.referenceNumber || 'LC-REPORT',
+    issueDate: new Date().toISOString().slice(0, 10),
+    partyName: activeShipment?.supplierName || '-',
+    partyMeta: activeShipment
+      ? `${activeShipment.originPort} → ${activeShipment.destinationPort} | ${isAr ? 'طريقة التوزيع' : 'Allocation'}: ${allocationMethod.toUpperCase()}`
+      : '',
+    currency: activeShipment?.currency || defaultCurrency,
+    items: (analysis?.allocatedItems || []).map((it) => ({
+      sku: it.sku,
+      name: it.name,
+      quantity: it.quantity,
+      unit: it.unit,
+      unitPrice: Number(it.unitLandedCost.toFixed(2)),
+      total: Number(it.totalItemLanded.toFixed(2)),
+    })),
+    summaryRows: analysis
+      ? [
+          { labelAr: 'قيمة البضاعة الأساسية', labelEn: 'Base Goods Value', value: formatMoney(analysis.goodsValue, defaultCurrency) },
+          { labelAr: 'الشحن الدولي والتأمين', labelEn: 'Freight & Insurance', value: formatMoney(analysis.freight + analysis.insurance, defaultCurrency) },
+          { labelAr: 'الرسوم الجمركية والموانئ', labelEn: 'Customs & Port Fees', value: formatMoney(analysis.customsDuty + analysis.portAndHandling, defaultCurrency) },
+          { labelAr: 'النقل الداخلي ومصاريف إضافية', labelEn: 'Inland & Other Costs', value: formatMoney(analysis.inlandTransport + analysis.extraLedgerExpenses, defaultCurrency) },
+          { labelAr: 'إجمالي التكلفة النهائية الواصلة', labelEn: 'Total Final Landed Cost', value: formatMoney(analysis.totalLandedActual, defaultCurrency) },
+        ]
+      : [],
+  });
+
   const handlePrint = () => {
     if (!activeShipment || !analysis) return;
-    setPrintDocument({
-      docType: 'landed_cost',
-      titleAr: 'تقرير التكلفة النهائية الواصلة للمستودع (Landed Cost)',
-      titleEn: 'Final Landed Cost Breakdown Report',
-      referenceNumber: activeShipment.referenceNumber,
-      issueDate: new Date().toISOString().slice(0, 10),
-      partyName: activeShipment.supplierName || '-',
-      partyMeta: `${activeShipment.originPort} → ${activeShipment.destinationPort} | ${isAr ? 'طريقة التوزيع' : 'Allocation'}: ${allocationMethod.toUpperCase()}`,
-      currency: activeShipment.currency || defaultCurrency,
-      items: analysis.allocatedItems.map((it) => ({
-        sku: it.sku,
-        name: it.name,
-        quantity: it.quantity,
-        unit: it.unit,
-        unitPrice: Number(it.unitLandedCost.toFixed(2)),
-        total: Number(it.totalItemLanded.toFixed(2)),
-      })),
-      summaryRows: [
-        { labelAr: 'قيمة البضاعة الأساسية', labelEn: 'Base Goods Value', value: formatMoney(analysis.goodsValue, defaultCurrency) },
-        { labelAr: 'الشحن الدولي والتأمين', labelEn: 'Freight & Insurance', value: formatMoney(analysis.freight + analysis.insurance, defaultCurrency) },
-        { labelAr: 'الرسوم الجمركية والموانئ', labelEn: 'Customs & Port Fees', value: formatMoney(analysis.customsDuty + analysis.portAndHandling, defaultCurrency) },
-        { labelAr: 'النقل الداخلي ومصاريف إضافية', labelEn: 'Inland & Other Costs', value: formatMoney(analysis.inlandTransport + analysis.extraLedgerExpenses, defaultCurrency) },
-        { labelAr: 'إجمالي التكلفة النهائية الواصلة', labelEn: 'Total Final Landed Cost', value: formatMoney(analysis.totalLandedActual, defaultCurrency) },
-      ],
-    });
+    setPrintDocument(buildLandedCostReport());
   };
 
   const handleExport = () => {
@@ -221,8 +231,9 @@ export const LandedCostPage: React.FC = () => {
               <Button variant="outline" size="sm" icon={<Download className="w-4 h-4" />} onClick={handleExport}>
                 {t('common.exportCsv')}
               </Button>
-              <Button size="sm" icon={<Printer className="w-4 h-4" />} onClick={handlePrint}>
-                {isAr ? 'طباعة تقرير التكلفة A4' : 'Print A4 Report'}
+              <ExportPdfButton variant="primary" buildReport={buildLandedCostReport} />
+              <Button variant="outline" size="sm" icon={<Printer className="w-4 h-4" />} onClick={handlePrint}>
+                {isAr ? 'طباعة' : 'Print'}
               </Button>
             </>
           ) : undefined

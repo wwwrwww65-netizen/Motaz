@@ -146,7 +146,7 @@ export const FactoryOnboardingWizard: React.FC<Props> = ({ isModal = false, onCo
           grnPrefix: 'GRN-',
           defaultTaxRate: Number(form.defaultTaxRate) || 15,
           approvalThreshold: Number(form.approvalThreshold) || 10000,
-          exchangeRates: { USD: 1, SAR: 3.75, EUR: 0.92, AED: 3.67, CNY: 7.24 },
+          exchangeRates: { USD: 1, YER: 535, SAR: 3.75, EUR: 0.92, AED: 3.67, CNY: 7.24 },
           notificationsEnabled: true,
         },
       });
@@ -394,6 +394,7 @@ export const FactoryOnboardingWizard: React.FC<Props> = ({ isModal = false, onCo
                 value={form.defaultCurrency}
                 onChange={(e) => setForm({ ...form, defaultCurrency: e.target.value })}
               >
+                <option value="YER">YER — الريال اليمني (ر.ي)</option>
                 <option value="USD">USD — US Dollar ($)</option>
                 <option value="SAR">SAR — Saudi Riyal (﷼)</option>
                 <option value="AED">AED — UAE Dirham</option>
@@ -409,6 +410,7 @@ export const FactoryOnboardingWizard: React.FC<Props> = ({ isModal = false, onCo
                 value={form.timezone}
                 onChange={(e) => setForm({ ...form, timezone: e.target.value })}
               >
+                <option value="Asia/Aden">Asia/Aden — اليمن (GMT+3)</option>
                 <option value="Asia/Riyadh">Asia/Riyadh (GMT+3)</option>
                 <option value="Asia/Dubai">Asia/Dubai (GMT+4)</option>
                 <option value="Africa/Cairo">Africa/Cairo (GMT+2)</option>

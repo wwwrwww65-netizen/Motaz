@@ -25,6 +25,8 @@ import {
   createNotification,
   makeId,
 } from '../../services/erpService';
+import { buildTasksReport } from '../../services/pdfReportsService';
+import { ExportPdfButton } from '../../components/printing/ExportPdfButton';
 import {
   requestBrowserNotificationPermission,
   sendLocalBrowserNotification,
@@ -345,9 +347,16 @@ export const TasksPage: React.FC = () => {
             : 'Track procurement and logistics tasks with file attachments, scheduled reminders, Kanban workflow, and monthly calendar.'
         }
         actions={
-          <Button size="sm" icon={<Plus className="w-4 h-4" />} onClick={() => setCreateOpen(true)}>
-            {isAr ? 'مهمة جديدة بمرفق' : 'New Task'}
-          </Button>
+          <>
+            <ExportPdfButton
+              buildReport={() =>
+                buildTasksReport({ factory: activeFactory, data, isAr })
+              }
+            />
+            <Button size="sm" icon={<Plus className="w-4 h-4" />} onClick={() => setCreateOpen(true)}>
+              {isAr ? 'مهمة جديدة بمرفق' : 'New Task'}
+            </Button>
+          </>
         }
       />
 

@@ -5,6 +5,8 @@ import { Plus, Award, Scale, CheckCircle2 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useAppStore } from '../../store/useAppStore';
 import { createFactoryDoc, formatMoney, updateFactoryDoc } from '../../services/erpService';
+import { buildRfqsReport } from '../../services/pdfReportsService';
+import { ExportPdfButton } from '../../components/printing/ExportPdfButton';
 import type { ProcurementScope, RfqRecord, SupplierQuote } from '../../types/erp';
 import {
   Button,
@@ -266,9 +268,16 @@ export const RfqsPage: React.FC = () => {
             : 'Solicit multi-vendor quotes, compare landed terms side-by-side with lowest-cost visibility, and award to Purchase Order.'
         }
         actions={
-          <Button size="sm" onClick={() => setCreateOpen(true)} icon={<Plus className="w-4 h-4" />}>
-            {isRtl ? 'طلب عروض جديد (RFQ)' : 'New RFQ'}
-          </Button>
+          <>
+            <ExportPdfButton
+              buildReport={() =>
+                buildRfqsReport({ factory: activeFactory, data, isAr: isRtl })
+              }
+            />
+            <Button size="sm" onClick={() => setCreateOpen(true)} icon={<Plus className="w-4 h-4" />}>
+              {isRtl ? 'طلب عروض جديد (RFQ)' : 'New RFQ'}
+            </Button>
+          </>
         }
       />
 
@@ -510,6 +519,7 @@ export const RfqsPage: React.FC = () => {
             </Field>
             <Field label={t('common.currency')}>
               <select className={inputClass} value={rfqForm.currency} onChange={(e) => setRfqForm({ ...rfqForm, currency: e.target.value })}>
+                <option value="YER">YER — ر.ي</option>
                 <option value="SAR">SAR</option>
                 <option value="USD">USD</option>
                 <option value="AED">AED</option>
