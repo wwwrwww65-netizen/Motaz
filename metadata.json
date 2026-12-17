@@ -1,0 +1,8 @@
+{
+  "name": "MasnaFlow — Factory Procurement & Supply Chain ERP",
+  "description": "Enterprise multi-tenant Factory Procurement, Import, Shipping, Customs, Landed Cost, Warehouse & Task Management SaaS/PWA supporting Arabic (RTL) and English (LTR).",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

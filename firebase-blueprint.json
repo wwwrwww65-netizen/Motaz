@@ -1,0 +1,168 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile and workspace preferences isolated per authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "language": { "type": "string", "enum": ["ar", "en"] },
+        "theme": { "type": "string", "enum": ["light", "dark", "system"] },
+        "timezone": { "type": "string", "maxLength": 64 },
+        "activeFactoryId": { "type": "string", "maxLength": 128 },
+        "onboardingCompleted": { "type": "boolean" },
+        "role": { "type": "string", "enum": ["user"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "email", "language", "theme", "role", "createdAt", "updatedAt"]
+    },
+    "Factory": {
+      "title": "Factory",
+      "description": "Multi-tenant factory or industrial enterprise profile with commercial identity and logo.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nameAr": { "type": "string", "maxLength": 160 },
+        "nameEn": { "type": "string", "maxLength": 160 },
+        "tradeName": { "type": "string", "maxLength": 160 },
+        "entityType": { "type": "string", "maxLength": 80 },
+        "industryActivity": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "country": { "type": "string", "maxLength": 80 },
+        "state": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 300 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "altPhone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "website": { "type": "string", "maxLength": 200 },
+        "commercialRegistration": { "type": "string", "maxLength": 80 },
+        "taxNumber": { "type": "string", "maxLength": 80 },
+        "industrialLicense": { "type": "string", "maxLength": 80 },
+        "contactPerson": { "type": "string", "maxLength": 120 },
+        "foundedDate": { "type": "string", "maxLength": 32 },
+        "defaultCurrency": { "type": "string", "maxLength": 10 },
+        "timezone": { "type": "string", "maxLength": 64 },
+        "logoDataUrl": { "type": "string", "maxLength": 300000 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "settings": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "nameAr", "nameEn", "defaultCurrency", "status", "createdAt", "updatedAt"]
+    },
+    "FactoryMember": {
+      "title": "FactoryMember",
+      "description": "RBAC membership record granting scoped access to a specific factory tenant.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "factoryId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "department": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "maxLength": 60 },
+        "permissions": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "factoryId", "fullName", "email", "role", "status", "createdAt", "updatedAt"]
+    },
+    "FactoryRecord": {
+      "title": "FactoryRecord",
+      "description": "Scoped operational record (item, supplier, requisition, RFQ, purchase order, shipment, customs, payment/expense, warehouse, goods receipt, task, document, notification, approval, or audit log) isolated under a factory.",
+      "type": "object",
+      "properties": {
+        "factoryId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["factoryId", "createdBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profile and UI preferences (PII isolated to owner)."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Trusted platform admin lookup documents."
+    },
+    "/factories/{factoryId}": {
+      "schema": { "$ref": "#/entities/Factory" },
+      "description": "Multi-tenant factory profile and commercial branding."
+    },
+    "/factories/{factoryId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/FactoryMember" },
+      "description": "RBAC factory staff, roles, and departments."
+    },
+    "/factories/{factoryId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/FactoryRecord" },
+      "description": "Central factory items, raw materials, spare parts, and units."
+    },
+    "/factories/{factoryId}/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/FactoryRecord" },
+      "description": "Local and international suppliers and performance evaluations."
+    },
+    "/factories/{factoryId}/requisitions/{reqId}": {
+      "schema": { "$ref": "#/entities/FactoryRecord" },
+      "description": "Purchase requisitions originating from factory departments."
+    },
+    "/factories/{factoryId}/rfqs/{rfqId}": {
+      "schema": { "$ref": "#/entities/FactoryRecord" },
+      "description": "Requests for quotation and side-by-side supplier quote comparisons."
+    },
+    "/factories/{factoryId}/purchaseOrders/{poId}": {
+      "schema": { "$ref": "#/entities/FactoryRecord" },
+      "description": "Approved purchase orders with line items and lifecycle tracking."
+    },
+    "/factories/{factoryId}/shipments/{shipmentId}": {
+      "schema": { "$ref": "#/entities/FactoryRecord" },
+      "description": "International maritime, air, and land shipments, containers, and timelines."
+    },
+    "/factories/{factoryId}/customs/{customsId}": {
+      "schema": { "$ref": "#/entities/FactoryRecord" },
+      "description": "Customs clearances, declarations, ports, duties, and inland transport."
+    },
+    "/factories/{factoryId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/FactoryRecord" },
+      "description": "Supplier payments, import expenses, currencies, and landed cost entries."
+    },
+    "/factories/{factoryId}/warehouses/{warehouseId}": {
+      "schema": { "$ref": "#/entities/FactoryRecord" },
+      "description": "Factory warehouses, zones, capacities, and managers."
+    },
+    "/factories/{factoryId}/receipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/FactoryRecord" },
+      "description": "Goods received notes (GRN), partial receiving, and discrepancy records."
+    },
+    "/factories/{factoryId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/FactoryRecord" },
+      "description": "Operational tasks, reminders, attachments, and comments."
+    },
+    "/factories/{factoryId}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/FactoryRecord" },
+      "description": "Central factory document vault with preview and categorization."
+    },
+    "/factories/{factoryId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/FactoryRecord" },
+      "description": "Unified notifications for tasks, shipments, payments, and approvals."
+    },
+    "/factories/{factoryId}/approvals/{approvalId}": {
+      "schema": { "$ref": "#/entities/FactoryRecord" },
+      "description": "Configurable multi-stage approval workflow instances."
+    },
+    "/factories/{factoryId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/FactoryRecord" },
+      "description": "Append-only immutable audit log for compliance and financial traceability."
+    }
+  }
+}

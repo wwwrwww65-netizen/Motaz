@@ -1,0 +1,1145 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 0: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== Global Security Primitives ====================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        (request.auth.token.email == 'wwwrwww65@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isNonEmptyStr(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptionalStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalNum(data, field) {
+      return !(field in data) || (data[field] is int || data[field] is float);
+    }
+
+    function isOptionalBool(data, field) {
+      return !(field in data) || (data[field] is bool);
+    }
+
+    function isBoundedList(data, field, maxLen) {
+      return !(field in data) || (data[field] is list && data[field].size() <= maxLen);
+    }
+
+    // ==================== Master Gate: Multi-Tenant Factory Membership ====================
+
+    function factoryDoc(factoryId) {
+      return get(/databases/$(database)/documents/factories/$(factoryId));
+    }
+
+    function factoryExists(factoryId) {
+      return exists(/databases/$(database)/documents/factories/$(factoryId));
+    }
+
+    function isFactoryOwner(factoryId) {
+      return isVerified() && factoryExists(factoryId) && factoryDoc(factoryId).data.ownerId == request.auth.uid;
+    }
+
+    function isFactoryActiveMember(factoryId) {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/factories/$(factoryId)/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/factories/$(factoryId)/members/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function isFactoryMember(factoryId) {
+      return isAdmin() || isFactoryOwner(factoryId) || isFactoryActiveMember(factoryId);
+    }
+
+    // ==================== Entity Validation Blueprints ====================
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'fullName', 'email', 'language', 'theme', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid', 'fullName', 'email', 'avatarUrl', 'language', 'theme',
+          'timezone', 'activeFactoryId', 'onboardingCompleted', 'role', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == uid &&
+        isValidId(data.uid) &&
+        isNonEmptyStr(data.fullName, 120) &&
+        isNonEmptyStr(data.email, 160) &&
+        isOptionalStr(data, 'avatarUrl', 500) &&
+        data.language in ['ar', 'en'] &&
+        data.theme in ['light', 'dark', 'system'] &&
+        isOptionalStr(data, 'timezone', 64) &&
+        isOptionalStr(data, 'activeFactoryId', 128) &&
+        isOptionalBool(data, 'onboardingCompleted') &&
+        data.role == 'user';
+    }
+
+    function isValidFactory(data) {
+      return data.keys().hasAll(['ownerId', 'nameAr', 'nameEn', 'defaultCurrency', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'nameAr', 'nameEn', 'tradeName', 'entityType', 'industryActivity',
+          'description', 'country', 'state', 'city', 'address', 'phone', 'altPhone',
+          'email', 'website', 'commercialRegistration', 'taxNumber', 'industrialLicense',
+          'contactPerson', 'foundedDate', 'defaultCurrency', 'timezone', 'logoDataUrl',
+          'status', 'settings', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isNonEmptyStr(data.nameAr, 160) &&
+        isNonEmptyStr(data.nameEn, 160) &&
+        isOptionalStr(data, 'tradeName', 160) &&
+        isOptionalStr(data, 'entityType', 80) &&
+        isOptionalStr(data, 'industryActivity', 160) &&
+        isOptionalStr(data, 'description', 1000) &&
+        isOptionalStr(data, 'country', 80) &&
+        isOptionalStr(data, 'state', 80) &&
+        isOptionalStr(data, 'city', 80) &&
+        isOptionalStr(data, 'address', 300) &&
+        isOptionalStr(data, 'phone', 40) &&
+        isOptionalStr(data, 'altPhone', 40) &&
+        isOptionalStr(data, 'email', 160) &&
+        isOptionalStr(data, 'website', 200) &&
+        isOptionalStr(data, 'commercialRegistration', 80) &&
+        isOptionalStr(data, 'taxNumber', 80) &&
+        isOptionalStr(data, 'industrialLicense', 80) &&
+        isOptionalStr(data, 'contactPerson', 120) &&
+        isOptionalStr(data, 'foundedDate', 32) &&
+        isNonEmptyStr(data.defaultCurrency, 10) &&
+        isOptionalStr(data, 'timezone', 64) &&
+        isOptionalStr(data, 'logoDataUrl', 300000) &&
+        data.status in ['active', 'archived'] &&
+        (!('settings' in data) || data.settings is map);
+    }
+
+    function isValidMember(data, factoryId) {
+      return data.keys().hasAll(['uid', 'factoryId', 'fullName', 'email', 'role', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid', 'factoryId', 'fullName', 'email', 'department', 'role', 'permissions', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.factoryId == factoryId &&
+        isNonEmptyStr(data.fullName, 120) &&
+        isNonEmptyStr(data.email, 160) &&
+        isOptionalStr(data, 'department', 100) &&
+        isNonEmptyStr(data.role, 60) &&
+        isBoundedList(data, 'permissions', 25) &&
+        data.status in ['active', 'inactive'];
+    }
+
+    function isValidItem(data, factoryId) {
+      return data.keys().hasAll(['factoryId', 'sku', 'nameAr', 'nameEn', 'category', 'unit', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'factoryId', 'sku', 'nameAr', 'nameEn', 'category', 'itemType', 'brand', 'model',
+          'unit', 'unitWeight', 'hsCode', 'originCountry', 'minStock', 'currentStock',
+          'defaultWarehouse', 'unitPriceEstimate', 'currency', 'specs', 'notes', 'status',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.factoryId == factoryId &&
+        isValidId(data.createdBy) &&
+        isNonEmptyStr(data.sku, 64) &&
+        isNonEmptyStr(data.nameAr, 160) &&
+        isNonEmptyStr(data.nameEn, 160) &&
+        isNonEmptyStr(data.category, 80) &&
+        isNonEmptyStr(data.unit, 40) &&
+        isOptionalStr(data, 'itemType', 60) &&
+        isOptionalStr(data, 'brand', 80) &&
+        isOptionalStr(data, 'model', 80) &&
+        isOptionalStr(data, 'hsCode', 32) &&
+        isOptionalStr(data, 'originCountry', 80) &&
+        isOptionalStr(data, 'defaultWarehouse', 120) &&
+        isOptionalStr(data, 'currency', 10) &&
+        isOptionalStr(data, 'specs', 1000) &&
+        isOptionalStr(data, 'notes', 1000) &&
+        isOptionalNum(data, 'unitWeight') &&
+        isOptionalNum(data, 'minStock') &&
+        isOptionalNum(data, 'currentStock') &&
+        isOptionalNum(data, 'unitPriceEstimate') &&
+        data.status in ['active', 'archived'];
+    }
+
+    function isValidSupplier(data, factoryId) {
+      return data.keys().hasAll(['factoryId', 'supplierCode', 'companyName', 'country', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'factoryId', 'supplierCode', 'companyName', 'tradeName', 'country', 'city', 'address',
+          'website', 'phone', 'email', 'contactPerson', 'supplierScope', 'supplierType', 'taxNumber',
+          'paymentTerms', 'deliveryTerms', 'defaultCurrency', 'leadTimeDays', 'status', 'notes',
+          'evaluationsCount', 'avgRating', 'evaluations', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.factoryId == factoryId &&
+        isValidId(data.createdBy) &&
+        isNonEmptyStr(data.supplierCode, 40) &&
+        isNonEmptyStr(data.companyName, 160) &&
+        isOptionalStr(data, 'tradeName', 160) &&
+        isNonEmptyStr(data.country, 80) &&
+        isOptionalStr(data, 'city', 80) &&
+        isOptionalStr(data, 'address', 300) &&
+        isOptionalStr(data, 'website', 200) &&
+        isOptionalStr(data, 'phone', 40) &&
+        isOptionalStr(data, 'email', 160) &&
+        isOptionalStr(data, 'contactPerson', 120) &&
+        (!('supplierScope' in data) || data.supplierScope in ['local', 'international']) &&
+        isOptionalStr(data, 'supplierType', 60) &&
+        isOptionalStr(data, 'taxNumber', 60) &&
+        isOptionalStr(data, 'paymentTerms', 120) &&
+        isOptionalStr(data, 'deliveryTerms', 80) &&
+        isOptionalStr(data, 'defaultCurrency', 10) &&
+        isOptionalNum(data, 'leadTimeDays') &&
+        isOptionalNum(data, 'evaluationsCount') &&
+        isOptionalNum(data, 'avgRating') &&
+        isBoundedList(data, 'evaluations', 30) &&
+        isOptionalStr(data, 'notes', 1500) &&
+        data.status in ['active', 'under_review', 'archived'];
+    }
+
+    function isValidRequisition(data, factoryId) {
+      return data.keys().hasAll(['factoryId', 'referenceNumber', 'department', 'requesterName', 'priority', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'factoryId', 'referenceNumber', 'purchaseScope', 'department', 'requesterName', 'purpose',
+          'neededDate', 'priority', 'warehouse', 'status', 'rejectionReason',
+          'currency', 'estimatedTotal', 'items', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.factoryId == factoryId &&
+        isValidId(data.createdBy) &&
+        isNonEmptyStr(data.referenceNumber, 50) &&
+        (!('purchaseScope' in data) || data.purchaseScope in ['local', 'international']) &&
+        isNonEmptyStr(data.department, 100) &&
+        isNonEmptyStr(data.requesterName, 120) &&
+        isOptionalStr(data, 'purpose', 500) &&
+        isOptionalStr(data, 'neededDate', 32) &&
+        data.priority in ['low', 'medium', 'high', 'urgent'] &&
+        isOptionalStr(data, 'warehouse', 120) &&
+        data.status in ['draft', 'submitted', 'under_review', 'pending_approval', 'approved', 'rejected', 'in_procurement', 'fulfilled', 'cancelled'] &&
+        isOptionalStr(data, 'rejectionReason', 500) &&
+        isOptionalStr(data, 'currency', 10) &&
+        isOptionalNum(data, 'estimatedTotal') &&
+        isBoundedList(data, 'items', 30) &&
+        isOptionalStr(data, 'notes', 1500);
+    }
+
+    function isValidRfq(data, factoryId) {
+      return data.keys().hasAll(['factoryId', 'referenceNumber', 'title', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'factoryId', 'referenceNumber', 'purchaseScope', 'requisitionId', 'title', 'deadline',
+          'currency', 'paymentTerms', 'deliveryTerms', 'status', 'items', 'quotes',
+          'selectedQuoteId', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.factoryId == factoryId &&
+        isValidId(data.createdBy) &&
+        isNonEmptyStr(data.referenceNumber, 50) &&
+        (!('purchaseScope' in data) || data.purchaseScope in ['local', 'international']) &&
+        isNonEmptyStr(data.title, 200) &&
+        isOptionalStr(data, 'requisitionId', 128) &&
+        isOptionalStr(data, 'deadline', 32) &&
+        isOptionalStr(data, 'currency', 10) &&
+        isOptionalStr(data, 'paymentTerms', 120) &&
+        isOptionalStr(data, 'deliveryTerms', 80) &&
+        data.status in ['open', 'evaluating', 'awarded', 'closed', 'cancelled'] &&
+        isBoundedList(data, 'items', 30) &&
+        isBoundedList(data, 'quotes', 15) &&
+        isOptionalStr(data, 'selectedQuoteId', 128) &&
+        isOptionalStr(data, 'notes', 1500);
+    }
+
+    function isValidPurchaseOrder(data, factoryId) {
+      return data.keys().hasAll(['factoryId', 'referenceNumber', 'supplierName', 'currency', 'grandTotal', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'factoryId', 'referenceNumber', 'purchaseScope', 'supplierId', 'supplierName', 'requisitionId', 'rfqId',
+          'issueDate', 'expectedDeliveryDate', 'currency', 'exchangeRate', 'subtotal',
+          'discountTotal', 'taxTotal', 'grandTotal', 'paidTotal', 'receivedPercent', 'status',
+          'paymentTerms', 'deliveryTerms', 'localDeliveryMethod', 'taxInvoiceNumber', 'shippingAddress',
+          'items', 'notes', 'sentAt', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.factoryId == factoryId &&
+        isValidId(data.createdBy) &&
+        isNonEmptyStr(data.referenceNumber, 50) &&
+        (!('purchaseScope' in data) || data.purchaseScope in ['local', 'international']) &&
+        isNonEmptyStr(data.supplierName, 160) &&
+        isOptionalStr(data, 'supplierId', 128) &&
+        isOptionalStr(data, 'requisitionId', 128) &&
+        isOptionalStr(data, 'rfqId', 128) &&
+        isOptionalStr(data, 'issueDate', 32) &&
+        isOptionalStr(data, 'expectedDeliveryDate', 32) &&
+        isNonEmptyStr(data.currency, 10) &&
+        isOptionalNum(data, 'exchangeRate') &&
+        isOptionalNum(data, 'subtotal') &&
+        isOptionalNum(data, 'discountTotal') &&
+        isOptionalNum(data, 'taxTotal') &&
+        (data.grandTotal is int || data.grandTotal is float) &&
+        isOptionalNum(data, 'paidTotal') &&
+        isOptionalNum(data, 'receivedPercent') &&
+        data.status in [
+          'draft', 'pending_review', 'pending_approval', 'approved', 'sent_to_supplier',
+          'confirmed', 'in_preparation', 'ready_to_ship', 'shipped', 'partially_received',
+          'fully_received', 'completed', 'cancelled'
+        ] &&
+        isOptionalStr(data, 'paymentTerms', 120) &&
+        isOptionalStr(data, 'deliveryTerms', 80) &&
+        isOptionalStr(data, 'localDeliveryMethod', 120) &&
+        isOptionalStr(data, 'taxInvoiceNumber', 80) &&
+        isOptionalStr(data, 'shippingAddress', 300) &&
+        isBoundedList(data, 'items', 30) &&
+        isOptionalStr(data, 'notes', 1500) &&
+        isOptionalStr(data, 'sentAt', 40);
+    }
+
+    function isValidShipment(data, factoryId) {
+      return data.keys().hasAll(['factoryId', 'referenceNumber', 'shipmentType', 'originPort', 'destinationPort', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'factoryId', 'referenceNumber', 'shipmentType', 'supplierId', 'supplierName',
+          'poId', 'poReference', 'shippingCompany', 'agentContact', 'bookingNumber',
+          'billOfLading', 'vesselName', 'voyageNumber', 'originPort', 'originCountry',
+          'originLat', 'originLng', 'destinationPort', 'destinationCountry', 'destLat', 'destLng',
+          'lastLocationName', 'lastLat', 'lastLng', 'trackingSource', 'departureDate',
+          'eta', 'originalEta', 'actualArrivalAt', 'incoterm', 'currency', 'freightCost',
+          'insuranceCost', 'status', 'containers', 'timeline', 'notes',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.factoryId == factoryId &&
+        isValidId(data.createdBy) &&
+        isNonEmptyStr(data.referenceNumber, 50) &&
+        data.shipmentType in ['sea', 'air', 'land'] &&
+        isNonEmptyStr(data.originPort, 120) &&
+        isNonEmptyStr(data.destinationPort, 120) &&
+        isOptionalStr(data, 'supplierId', 128) &&
+        isOptionalStr(data, 'supplierName', 160) &&
+        isOptionalStr(data, 'poId', 128) &&
+        isOptionalStr(data, 'poReference', 60) &&
+        isOptionalStr(data, 'shippingCompany', 140) &&
+        isOptionalStr(data, 'agentContact', 140) &&
+        isOptionalStr(data, 'bookingNumber', 80) &&
+        isOptionalStr(data, 'billOfLading', 80) &&
+        isOptionalStr(data, 'vesselName', 120) &&
+        isOptionalStr(data, 'voyageNumber', 60) &&
+        isOptionalStr(data, 'originCountry', 80) &&
+        isOptionalStr(data, 'destinationCountry', 80) &&
+        isOptionalStr(data, 'lastLocationName', 140) &&
+        isOptionalStr(data, 'trackingSource', 100) &&
+        isOptionalStr(data, 'departureDate', 32) &&
+        isOptionalStr(data, 'eta', 32) &&
+        isOptionalStr(data, 'originalEta', 32) &&
+        isOptionalStr(data, 'actualArrivalAt', 32) &&
+        isOptionalStr(data, 'incoterm', 20) &&
+        isOptionalStr(data, 'currency', 10) &&
+        isOptionalNum(data, 'originLat') &&
+        isOptionalNum(data, 'originLng') &&
+        isOptionalNum(data, 'destLat') &&
+        isOptionalNum(data, 'destLng') &&
+        isOptionalNum(data, 'lastLat') &&
+        isOptionalNum(data, 'lastLng') &&
+        isOptionalNum(data, 'freightCost') &&
+        isOptionalNum(data, 'insuranceCost') &&
+        isNonEmptyStr(data.status, 40) &&
+        isBoundedList(data, 'containers', 20) &&
+        isBoundedList(data, 'timeline', 40) &&
+        isOptionalStr(data, 'notes', 1500);
+    }
+
+    function isValidCustoms(data, factoryId) {
+      return data.keys().hasAll(['factoryId', 'shipmentRef', 'declarationNumber', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'factoryId', 'shipmentId', 'shipmentRef', 'declarationNumber', 'submissionDate',
+          'brokerName', 'clearanceAuthority', 'status', 'customsDuty', 'vatTax', 'portFees',
+          'handlingFees', 'demurrageFees', 'currency', 'exchangeRate', 'expectedReleaseDate',
+          'actualReleaseDate', 'requiredDocs', 'transportCompany', 'driverName', 'vehiclePlate',
+          'transportStatus', 'transportCost', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.factoryId == factoryId &&
+        isValidId(data.createdBy) &&
+        isNonEmptyStr(data.shipmentRef, 60) &&
+        isNonEmptyStr(data.declarationNumber, 80) &&
+        isOptionalStr(data, 'shipmentId', 128) &&
+        isOptionalStr(data, 'submissionDate', 32) &&
+        isOptionalStr(data, 'brokerName', 140) &&
+        isOptionalStr(data, 'clearanceAuthority', 140) &&
+        isNonEmptyStr(data.status, 40) &&
+        isOptionalNum(data, 'customsDuty') &&
+        isOptionalNum(data, 'vatTax') &&
+        isOptionalNum(data, 'portFees') &&
+        isOptionalNum(data, 'handlingFees') &&
+        isOptionalNum(data, 'demurrageFees') &&
+        isOptionalStr(data, 'currency', 10) &&
+        isOptionalNum(data, 'exchangeRate') &&
+        isOptionalStr(data, 'expectedReleaseDate', 32) &&
+        isOptionalStr(data, 'actualReleaseDate', 32) &&
+        isBoundedList(data, 'requiredDocs', 20) &&
+        isOptionalStr(data, 'transportCompany', 140) &&
+        isOptionalStr(data, 'driverName', 120) &&
+        isOptionalStr(data, 'vehiclePlate', 40) &&
+        isOptionalStr(data, 'transportStatus', 40) &&
+        isOptionalNum(data, 'transportCost') &&
+        isOptionalStr(data, 'notes', 1500);
+    }
+
+    function isValidPayment(data, factoryId) {
+      return data.keys().hasAll(['factoryId', 'referenceNumber', 'recordType', 'amount', 'currency', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'factoryId', 'referenceNumber', 'recordType', 'category', 'paymentType',
+          'supplierId', 'supplierName', 'poId', 'poReference', 'shipmentId', 'shipmentRef',
+          'amount', 'currency', 'exchangeRate', 'baseAmount', 'paymentDate', 'dueDate',
+          'paymentMethod', 'accountName', 'transferRef', 'status', 'allocationMethod',
+          'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.factoryId == factoryId &&
+        isValidId(data.createdBy) &&
+        isNonEmptyStr(data.referenceNumber, 50) &&
+        data.recordType in ['payment', 'expense'] &&
+        isOptionalStr(data, 'category', 60) &&
+        isOptionalStr(data, 'paymentType', 60) &&
+        isOptionalStr(data, 'supplierId', 128) &&
+        isOptionalStr(data, 'supplierName', 160) &&
+        isOptionalStr(data, 'poId', 128) &&
+        isOptionalStr(data, 'poReference', 60) &&
+        isOptionalStr(data, 'shipmentId', 128) &&
+        isOptionalStr(data, 'shipmentRef', 60) &&
+        (data.amount is int || data.amount is float) &&
+        data.amount >= 0 &&
+        isNonEmptyStr(data.currency, 10) &&
+        isOptionalNum(data, 'exchangeRate') &&
+        isOptionalNum(data, 'baseAmount') &&
+        isOptionalStr(data, 'paymentDate', 32) &&
+        isOptionalStr(data, 'dueDate', 32) &&
+        isOptionalStr(data, 'paymentMethod', 60) &&
+        isOptionalStr(data, 'accountName', 120) &&
+        isOptionalStr(data, 'transferRef', 100) &&
+        data.status in ['scheduled', 'due', 'partially_paid', 'paid', 'overdue', 'cancelled', 'refunded'] &&
+        isOptionalStr(data, 'allocationMethod', 40) &&
+        isOptionalStr(data, 'notes', 1500);
+    }
+
+    function isValidWarehouse(data, factoryId) {
+      return data.keys().hasAll(['factoryId', 'code', 'name', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'factoryId', 'code', 'name', 'location', 'managerName', 'capacity', 'status', 'notes',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.factoryId == factoryId &&
+        isValidId(data.createdBy) &&
+        isNonEmptyStr(data.code, 40) &&
+        isNonEmptyStr(data.name, 140) &&
+        isOptionalStr(data, 'location', 200) &&
+        isOptionalStr(data, 'managerName', 120) &&
+        isOptionalStr(data, 'capacity', 60) &&
+        data.status in ['active', 'inactive'] &&
+        isOptionalStr(data, 'notes', 1000);
+    }
+
+    function isValidReceipt(data, factoryId) {
+      return data.keys().hasAll(['factoryId', 'referenceNumber', 'warehouseName', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'factoryId', 'referenceNumber', 'warehouseId', 'warehouseName', 'poId', 'poReference',
+          'shipmentId', 'shipmentRef', 'receivedByName', 'receivedAt', 'status', 'matchStatus',
+          'items', 'discrepancyNotes', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.factoryId == factoryId &&
+        isValidId(data.createdBy) &&
+        isNonEmptyStr(data.referenceNumber, 50) &&
+        isNonEmptyStr(data.warehouseName, 140) &&
+        isOptionalStr(data, 'warehouseId', 128) &&
+        isOptionalStr(data, 'poId', 128) &&
+        isOptionalStr(data, 'poReference', 60) &&
+        isOptionalStr(data, 'shipmentId', 128) &&
+        isOptionalStr(data, 'shipmentRef', 60) &&
+        isOptionalStr(data, 'receivedByName', 120) &&
+        isOptionalStr(data, 'receivedAt', 40) &&
+        data.status in ['draft', 'partial', 'completed', 'discrepancy', 'returned'] &&
+        isOptionalStr(data, 'matchStatus', 40) &&
+        isBoundedList(data, 'items', 30) &&
+        isOptionalStr(data, 'discrepancyNotes', 1000) &&
+        isOptionalStr(data, 'notes', 1500);
+    }
+
+    function isValidTask(data, factoryId) {
+      return data.keys().hasAll(['factoryId', 'title', 'priority', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'factoryId', 'title', 'description', 'priority', 'status', 'startDate', 'dueDate',
+          'reminderAt', 'recurrence', 'assignedToName', 'department', 'relatedType',
+          'relatedId', 'relatedLabel', 'attachmentName', 'attachmentType', 'attachmentDataUrl',
+          'completionNote', 'completedAt', 'comments', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.factoryId == factoryId &&
+        isValidId(data.createdBy) &&
+        isNonEmptyStr(data.title, 200) &&
+        isOptionalStr(data, 'description', 2000) &&
+        data.priority in ['low', 'medium', 'high', 'urgent'] &&
+        data.status in ['new', 'not_started', 'in_progress', 'waiting', 'paused', 'completed', 'cancelled', 'overdue'] &&
+        isOptionalStr(data, 'startDate', 40) &&
+        isOptionalStr(data, 'dueDate', 40) &&
+        isOptionalStr(data, 'reminderAt', 40) &&
+        isOptionalStr(data, 'recurrence', 30) &&
+        isOptionalStr(data, 'assignedToName', 120) &&
+        isOptionalStr(data, 'department', 100) &&
+        isOptionalStr(data, 'relatedType', 40) &&
+        isOptionalStr(data, 'relatedId', 128) &&
+        isOptionalStr(data, 'relatedLabel', 140) &&
+        isOptionalStr(data, 'attachmentName', 160) &&
+        isOptionalStr(data, 'attachmentType', 80) &&
+        isOptionalStr(data, 'attachmentDataUrl', 350000) &&
+        isOptionalStr(data, 'completionNote', 1000) &&
+        isOptionalStr(data, 'completedAt', 40) &&
+        isBoundedList(data, 'comments', 30);
+    }
+
+    function isValidDocument(data, factoryId) {
+      return data.keys().hasAll(['factoryId', 'fileName', 'mimeType', 'category', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'factoryId', 'fileName', 'mimeType', 'sizeBytes', 'category', 'relatedType',
+          'relatedId', 'relatedLabel', 'visibility', 'expirationDate', 'notes',
+          'dataUrl', 'archived', 'uploadedByName', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.factoryId == factoryId &&
+        isValidId(data.createdBy) &&
+        isNonEmptyStr(data.fileName, 200) &&
+        isNonEmptyStr(data.mimeType, 100) &&
+        isOptionalNum(data, 'sizeBytes') &&
+        isNonEmptyStr(data.category, 60) &&
+        isOptionalStr(data, 'relatedType', 40) &&
+        isOptionalStr(data, 'relatedId', 128) &&
+        isOptionalStr(data, 'relatedLabel', 140) &&
+        isOptionalStr(data, 'visibility', 40) &&
+        isOptionalStr(data, 'expirationDate', 32) &&
+        isOptionalStr(data, 'notes', 1500) &&
+        isOptionalStr(data, 'dataUrl', 450000) &&
+        isOptionalBool(data, 'archived') &&
+        isOptionalStr(data, 'uploadedByName', 120);
+    }
+
+    function isValidNotification(data, factoryId) {
+      return data.keys().hasAll(['factoryId', 'type', 'titleAr', 'titleEn', 'read', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly([
+          'factoryId', 'type', 'titleAr', 'titleEn', 'bodyAr', 'bodyEn',
+          'relatedType', 'relatedId', 'targetRoute', 'read', 'channel', 'scheduledFor',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.factoryId == factoryId &&
+        isValidId(data.createdBy) &&
+        isNonEmptyStr(data.type, 50) &&
+        isNonEmptyStr(data.titleAr, 200) &&
+        isNonEmptyStr(data.titleEn, 200) &&
+        isOptionalStr(data, 'bodyAr', 500) &&
+        isOptionalStr(data, 'bodyEn', 500) &&
+        isOptionalStr(data, 'relatedType', 40) &&
+        isOptionalStr(data, 'relatedId', 128) &&
+        isOptionalStr(data, 'targetRoute', 160) &&
+        data.read is bool &&
+        isOptionalStr(data, 'channel', 40) &&
+        isOptionalStr(data, 'scheduledFor', 40);
+    }
+
+    function isValidApproval(data, factoryId) {
+      return data.keys().hasAll(['factoryId', 'entityType', 'entityRef', 'title', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'factoryId', 'entityType', 'entityId', 'entityRef', 'title', 'amount', 'currency',
+          'currentStep', 'totalSteps', 'status', 'steps', 'requestedByName', 'notes',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.factoryId == factoryId &&
+        isValidId(data.createdBy) &&
+        isNonEmptyStr(data.entityType, 50) &&
+        isOptionalStr(data, 'entityId', 128) &&
+        isNonEmptyStr(data.entityRef, 60) &&
+        isNonEmptyStr(data.title, 200) &&
+        isOptionalNum(data, 'amount') &&
+        isOptionalStr(data, 'currency', 10) &&
+        isOptionalNum(data, 'currentStep') &&
+        isOptionalNum(data, 'totalSteps') &&
+        data.status in ['pending', 'approved', 'rejected', 'returned'] &&
+        isBoundedList(data, 'steps', 10) &&
+        isOptionalStr(data, 'requestedByName', 120) &&
+        isOptionalStr(data, 'notes', 1500);
+    }
+
+    function isValidAuditLog(data, factoryId) {
+      return data.keys().hasAll(['factoryId', 'action', 'entityType', 'summaryAr', 'summaryEn', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly([
+          'factoryId', 'action', 'entityType', 'entityId', 'entityRef',
+          'summaryAr', 'summaryEn', 'actorName', 'actorEmail', 'createdBy', 'createdAt'
+        ]) &&
+        data.factoryId == factoryId &&
+        isValidId(data.createdBy) &&
+        isNonEmptyStr(data.action, 50) &&
+        isNonEmptyStr(data.entityType, 60) &&
+        isOptionalStr(data, 'entityId', 128) &&
+        isOptionalStr(data, 'entityRef', 60) &&
+        isNonEmptyStr(data.summaryAr, 400) &&
+        isNonEmptyStr(data.summaryEn, 400) &&
+        isOptionalStr(data, 'actorName', 120) &&
+        isOptionalStr(data, 'actorEmail', 160);
+    }
+
+    // ==================== Collection Rules ====================
+
+    // Startup connectivity test probe (read-only ping)
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // Platform Admins (strictly isolated)
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(adminUid) && isAdmin();
+    }
+
+    // Users (PII strictly isolated to owner or platform admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().role == existing().role &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'avatarUrl', 'language', 'theme', 'timezone',
+            'activeFactoryId', 'onboardingCompleted', 'updatedAt'
+          ]))
+        );
+      allow delete: if false;
+    }
+
+    // Multi-Tenant Factories
+    match /factories/{factoryId} {
+      allow get: if isValidId(factoryId) && (
+        isAdmin() ||
+        (isVerified() && existing().ownerId == request.auth.uid) ||
+        isFactoryActiveMember(factoryId)
+      );
+      allow list: if isVerified() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow create: if isVerified() &&
+        isValidId(factoryId) &&
+        isValidFactory(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(factoryId) &&
+        isValidFactory(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'nameAr', 'nameEn', 'tradeName', 'entityType', 'industryActivity', 'description',
+            'country', 'state', 'city', 'address', 'phone', 'altPhone', 'email', 'website',
+            'commercialRegistration', 'taxNumber', 'industrialLicense', 'contactPerson',
+            'foundedDate', 'defaultCurrency', 'timezone', 'logoDataUrl', 'status', 'settings', 'updatedAt'
+          ]))
+        );
+      allow delete: if false;
+
+      // Factory Members (RBAC)
+      match /members/{memberId} {
+        allow get: if isValidId(factoryId) && isValidId(memberId) && isFactoryMember(factoryId);
+        allow list: if isFactoryMember(factoryId) && existing().factoryId == factoryId;
+        allow create: if isVerified() &&
+          isValidId(factoryId) &&
+          isValidId(memberId) &&
+          isValidMember(incoming(), factoryId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || isFactoryOwner(factoryId));
+        allow update: if isVerified() &&
+          isValidId(factoryId) &&
+          isValidId(memberId) &&
+          isValidMember(incoming(), factoryId) &&
+          incoming().factoryId == existing().factoryId &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (isFactoryOwner(factoryId) && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'email', 'department', 'role', 'permissions', 'status', 'updatedAt'
+            ]))
+          );
+        allow delete: if isValidId(factoryId) && isValidId(memberId) && (isAdmin() || isFactoryOwner(factoryId));
+      }
+
+      // Items Catalog
+      match /items/{itemId} {
+        allow get: if isValidId(factoryId) && isValidId(itemId) && isFactoryMember(factoryId);
+        allow list: if isFactoryMember(factoryId) && existing().factoryId == factoryId;
+        allow create: if isVerified() &&
+          isValidId(factoryId) && isValidId(itemId) &&
+          isValidItem(incoming(), factoryId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId);
+        allow update: if isVerified() &&
+          isValidId(factoryId) && isValidId(itemId) &&
+          isValidItem(incoming(), factoryId) &&
+          incoming().factoryId == existing().factoryId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId) &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'sku', 'nameAr', 'nameEn', 'category', 'itemType', 'brand', 'model',
+              'unit', 'unitWeight', 'hsCode', 'originCountry', 'minStock', 'currentStock',
+              'defaultWarehouse', 'unitPriceEstimate', 'currency', 'specs', 'notes', 'status', 'updatedAt'
+            ])
+          );
+        allow delete: if false;
+      }
+
+      // Suppliers
+      match /suppliers/{supplierId} {
+        allow get: if isValidId(factoryId) && isValidId(supplierId) && isFactoryMember(factoryId);
+        allow list: if isFactoryMember(factoryId) && existing().factoryId == factoryId;
+        allow create: if isVerified() &&
+          isValidId(factoryId) && isValidId(supplierId) &&
+          isValidSupplier(incoming(), factoryId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId);
+        allow update: if isVerified() &&
+          isValidId(factoryId) && isValidId(supplierId) &&
+          isValidSupplier(incoming(), factoryId) &&
+          incoming().factoryId == existing().factoryId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId) &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'supplierCode', 'companyName', 'tradeName', 'country', 'city', 'address',
+              'website', 'phone', 'email', 'contactPerson', 'supplierScope', 'supplierType', 'taxNumber',
+              'paymentTerms', 'deliveryTerms', 'defaultCurrency', 'leadTimeDays', 'status', 'notes',
+              'evaluationsCount', 'avgRating', 'evaluations', 'updatedAt'
+            ])
+          );
+        allow delete: if false;
+      }
+
+      // Purchase Requisitions
+      match /requisitions/{reqId} {
+        allow get: if isValidId(factoryId) && isValidId(reqId) && isFactoryMember(factoryId);
+        allow list: if isFactoryMember(factoryId) && existing().factoryId == factoryId;
+        allow create: if isVerified() &&
+          isValidId(factoryId) && isValidId(reqId) &&
+          isValidRequisition(incoming(), factoryId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId);
+        allow update: if isVerified() &&
+          isValidId(factoryId) && isValidId(reqId) &&
+          isValidRequisition(incoming(), factoryId) &&
+          incoming().factoryId == existing().factoryId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId) &&
+          (
+            isAdmin() ||
+            (
+              !(existing().status in ['fulfilled', 'cancelled']) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'purchaseScope', 'department', 'requesterName', 'purpose', 'neededDate', 'priority',
+                'warehouse', 'status', 'rejectionReason', 'currency', 'estimatedTotal',
+                'items', 'notes', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if false;
+      }
+
+      // RFQs & Quotations
+      match /rfqs/{rfqId} {
+        allow get: if isValidId(factoryId) && isValidId(rfqId) && isFactoryMember(factoryId);
+        allow list: if isFactoryMember(factoryId) && existing().factoryId == factoryId;
+        allow create: if isVerified() &&
+          isValidId(factoryId) && isValidId(rfqId) &&
+          isValidRfq(incoming(), factoryId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId);
+        allow update: if isVerified() &&
+          isValidId(factoryId) && isValidId(rfqId) &&
+          isValidRfq(incoming(), factoryId) &&
+          incoming().factoryId == existing().factoryId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId) &&
+          (
+            isAdmin() ||
+            (
+              !(existing().status in ['closed', 'cancelled']) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'purchaseScope', 'title', 'deadline', 'currency', 'paymentTerms', 'deliveryTerms',
+                'status', 'items', 'quotes', 'selectedQuoteId', 'notes', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if false;
+      }
+
+      // Purchase Orders
+      match /purchaseOrders/{poId} {
+        allow get: if isValidId(factoryId) && isValidId(poId) && isFactoryMember(factoryId);
+        allow list: if isFactoryMember(factoryId) && existing().factoryId == factoryId;
+        allow create: if isVerified() &&
+          isValidId(factoryId) && isValidId(poId) &&
+          isValidPurchaseOrder(incoming(), factoryId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId);
+        allow update: if isVerified() &&
+          isValidId(factoryId) && isValidId(poId) &&
+          isValidPurchaseOrder(incoming(), factoryId) &&
+          incoming().factoryId == existing().factoryId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId) &&
+          (
+            isAdmin() ||
+            (
+              !(existing().status in ['completed', 'cancelled']) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'purchaseScope', 'expectedDeliveryDate', 'subtotal', 'discountTotal', 'taxTotal',
+                'grandTotal', 'paidTotal', 'receivedPercent', 'status', 'paymentTerms',
+                'deliveryTerms', 'localDeliveryMethod', 'taxInvoiceNumber', 'shippingAddress',
+                'items', 'notes', 'sentAt', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if false;
+      }
+
+      // Shipments & Containers
+      match /shipments/{shipmentId} {
+        allow get: if isValidId(factoryId) && isValidId(shipmentId) && isFactoryMember(factoryId);
+        allow list: if isFactoryMember(factoryId) && existing().factoryId == factoryId;
+        allow create: if isVerified() &&
+          isValidId(factoryId) && isValidId(shipmentId) &&
+          isValidShipment(incoming(), factoryId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId);
+        allow update: if isVerified() &&
+          isValidId(factoryId) && isValidId(shipmentId) &&
+          isValidShipment(incoming(), factoryId) &&
+          incoming().factoryId == existing().factoryId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId) &&
+          (
+            isAdmin() ||
+            (
+              !(existing().status in ['cancelled']) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'shippingCompany', 'agentContact', 'bookingNumber', 'billOfLading',
+                'vesselName', 'voyageNumber', 'lastLocationName', 'lastLat', 'lastLng',
+                'trackingSource', 'departureDate', 'eta', 'actualArrivalAt', 'incoterm',
+                'freightCost', 'insuranceCost', 'status', 'containers', 'timeline', 'notes', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if false;
+      }
+
+      // Customs & Transport
+      match /customs/{customsId} {
+        allow get: if isValidId(factoryId) && isValidId(customsId) && isFactoryMember(factoryId);
+        allow list: if isFactoryMember(factoryId) && existing().factoryId == factoryId;
+        allow create: if isVerified() &&
+          isValidId(factoryId) && isValidId(customsId) &&
+          isValidCustoms(incoming(), factoryId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId);
+        allow update: if isVerified() &&
+          isValidId(factoryId) && isValidId(customsId) &&
+          isValidCustoms(incoming(), factoryId) &&
+          incoming().factoryId == existing().factoryId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId) &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'brokerName', 'clearanceAuthority', 'status', 'customsDuty', 'vatTax',
+              'portFees', 'handlingFees', 'demurrageFees', 'expectedReleaseDate',
+              'actualReleaseDate', 'requiredDocs', 'transportCompany', 'driverName',
+              'vehiclePlate', 'transportStatus', 'transportCost', 'notes', 'updatedAt'
+            ])
+          );
+        allow delete: if false;
+      }
+
+      // Payments & Expenses (Financial Immutability Enforced)
+      match /payments/{paymentId} {
+        allow get: if isValidId(factoryId) && isValidId(paymentId) && isFactoryMember(factoryId);
+        allow list: if isFactoryMember(factoryId) && existing().factoryId == factoryId;
+        allow create: if isVerified() &&
+          isValidId(factoryId) && isValidId(paymentId) &&
+          isValidPayment(incoming(), factoryId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId);
+        allow update: if isVerified() &&
+          isValidId(factoryId) && isValidId(paymentId) &&
+          isValidPayment(incoming(), factoryId) &&
+          incoming().factoryId == existing().factoryId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId) &&
+          (
+            isAdmin() ||
+            (
+              !(existing().status in ['paid', 'cancelled', 'refunded']) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'paymentDate', 'dueDate', 'paymentMethod', 'accountName',
+                'transferRef', 'allocationMethod', 'notes', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if false;
+      }
+
+      // Warehouses
+      match /warehouses/{warehouseId} {
+        allow get: if isValidId(factoryId) && isValidId(warehouseId) && isFactoryMember(factoryId);
+        allow list: if isFactoryMember(factoryId) && existing().factoryId == factoryId;
+        allow create: if isVerified() &&
+          isValidId(factoryId) && isValidId(warehouseId) &&
+          isValidWarehouse(incoming(), factoryId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId);
+        allow update: if isVerified() &&
+          isValidId(factoryId) && isValidId(warehouseId) &&
+          isValidWarehouse(incoming(), factoryId) &&
+          incoming().factoryId == existing().factoryId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId) &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'location', 'managerName', 'capacity', 'status', 'notes', 'updatedAt'
+            ])
+          );
+        allow delete: if false;
+      }
+
+      // Goods Receipts (GRN)
+      match /receipts/{receiptId} {
+        allow get: if isValidId(factoryId) && isValidId(receiptId) && isFactoryMember(factoryId);
+        allow list: if isFactoryMember(factoryId) && existing().factoryId == factoryId;
+        allow create: if isVerified() &&
+          isValidId(factoryId) && isValidId(receiptId) &&
+          isValidReceipt(incoming(), factoryId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId);
+        allow update: if isVerified() &&
+          isValidId(factoryId) && isValidId(receiptId) &&
+          isValidReceipt(incoming(), factoryId) &&
+          incoming().factoryId == existing().factoryId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId) &&
+          (
+            isAdmin() ||
+            (
+              !(existing().status in ['completed']) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'matchStatus', 'items', 'discrepancyNotes', 'notes', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if false;
+      }
+
+      // Tasks & Reminders
+      match /tasks/{taskId} {
+        allow get: if isValidId(factoryId) && isValidId(taskId) && isFactoryMember(factoryId);
+        allow list: if isFactoryMember(factoryId) && existing().factoryId == factoryId;
+        allow create: if isVerified() &&
+          isValidId(factoryId) && isValidId(taskId) &&
+          isValidTask(incoming(), factoryId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId);
+        allow update: if isVerified() &&
+          isValidId(factoryId) && isValidId(taskId) &&
+          isValidTask(incoming(), factoryId) &&
+          incoming().factoryId == existing().factoryId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId) &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'priority', 'status', 'startDate', 'dueDate',
+              'reminderAt', 'recurrence', 'assignedToName', 'department',
+              'attachmentName', 'attachmentType', 'attachmentDataUrl',
+              'completionNote', 'completedAt', 'comments', 'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(factoryId) && isValidId(taskId) && (isAdmin() || isFactoryOwner(factoryId));
+      }
+
+      // Documents Center
+      match /documents/{docId} {
+        allow get: if isValidId(factoryId) && isValidId(docId) && isFactoryMember(factoryId);
+        allow list: if isFactoryMember(factoryId) && existing().factoryId == factoryId;
+        allow create: if isVerified() &&
+          isValidId(factoryId) && isValidId(docId) &&
+          isValidDocument(incoming(), factoryId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId);
+        allow update: if isVerified() &&
+          isValidId(factoryId) && isValidId(docId) &&
+          isValidDocument(incoming(), factoryId) &&
+          incoming().factoryId == existing().factoryId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId) &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fileName', 'category', 'visibility', 'expirationDate', 'notes', 'archived', 'updatedAt'
+            ])
+          );
+        allow delete: if false;
+      }
+
+      // Notifications
+      match /notifications/{notifId} {
+        allow get: if isValidId(factoryId) && isValidId(notifId) && isFactoryMember(factoryId);
+        allow list: if isFactoryMember(factoryId) && existing().factoryId == factoryId;
+        allow create: if isVerified() &&
+          isValidId(factoryId) && isValidId(notifId) &&
+          isValidNotification(incoming(), factoryId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          isFactoryMember(factoryId);
+        allow update: if isVerified() &&
+          isValidId(factoryId) && isValidId(notifId) &&
+          isValidNotification(incoming(), factoryId) &&
+          incoming().factoryId == existing().factoryId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId) &&
+          (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt'])
+          );
+        allow delete: if false;
+      }
+
+      // Approvals
+      match /approvals/{approvalId} {
+        allow get: if isValidId(factoryId) && isValidId(approvalId) && isFactoryMember(factoryId);
+        allow list: if isFactoryMember(factoryId) && existing().factoryId == factoryId;
+        allow create: if isVerified() &&
+          isValidId(factoryId) && isValidId(approvalId) &&
+          isValidApproval(incoming(), factoryId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId);
+        allow update: if isVerified() &&
+          isValidId(factoryId) && isValidId(approvalId) &&
+          isValidApproval(incoming(), factoryId) &&
+          incoming().factoryId == existing().factoryId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          isFactoryMember(factoryId) &&
+          (
+            isAdmin() ||
+            (
+              !(existing().status in ['approved', 'rejected']) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'currentStep', 'status', 'steps', 'notes', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if false;
+      }
+
+      // Audit Logs (Append-Only Immutable)
+      match /auditLogs/{logId} {
+        allow get: if isValidId(factoryId) && isValidId(logId) && isFactoryMember(factoryId);
+        allow list: if isFactoryMember(factoryId) && existing().factoryId == factoryId;
+        allow create: if isVerified() &&
+          isValidId(factoryId) && isValidId(logId) &&
+          isValidAuditLog(incoming(), factoryId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          isFactoryMember(factoryId);
+        allow update, delete: if false;
+      }
+    }
+  }
+}
